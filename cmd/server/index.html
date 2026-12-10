@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Редактор продукционных правил (ЛР №3)</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #f3f4f6; color: #111827; margin: 0; padding: 20px; }
+.tabs { display: flex; background: #e2e8f0; border-bottom: 1px solid #cbd5e1; }
+.tab { padding: 10px 16px; cursor: pointer; border: none; background: transparent; color: #111827; font-size: 14px; }
+.tab.active { background: #ffffff; color: #000000; font-weight: 600; border-top: 2px solid #2563eb; }
+input, select, textarea { flex: 1; padding: 7px 10px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 14px; color: #111827; background: #ffffff; }
+input::placeholder, textarea::placeholder { color: #6b7280; }
+  .window { max-width: 860px; margin: 0 auto; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .titlebar { background: #2d3748; color: #fff; padding: 10px 16px; font-weight: 600; border-radius: 6px 6px 0 0; }
+  .panel { display: none; padding: 20px; }
+  .panel.active { display: block; }
+  .row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+  label { width: 180px; font-size: 14px; }
+  input, select, textarea { flex: 1; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 14px; }
+  button { padding: 7px 14px; cursor: pointer; background: #2563eb; color: #fff; border: none; border-radius: 4px; font-size: 14px; }
+  button.danger { background: #dc2626; }
+  button.secondary { background: #475569; }
+  .hint { font-size: 13px; color: #475569; background: #f8fafc; padding: 8px 12px; border-left: 3px solid #2563eb; margin: 10px 0; }
+  .error { color: #dc2626; margin-top: 8px; font-size: 14px; }
+  .result-box { background: #f0fdf4; border: 1px solid #86efac; padding: 12px; border-radius: 4px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">Редактор продукционных правил</div>
+  <div class="tabs">
+    <button class="tab active" onclick="openTab(0)">Создание переменных</button>
+    <button class="tab" onclick="openTab(1)">Определение значений переменных</button>
+    <button class="tab" onclick="openTab(2)">Определение действий</button>
+    <button class="tab" onclick="openTab(3)">Создание правил</button>
+    <button class="tab" onclick="openTab(4)">Логический вывод и объяснение</button>
+  </div>
+
+  <!-- Вкладка 1 -->
+  <div class="panel active" id="tab0">
+    <div class="row">
+      <label>Имя переменной:</label>
+      <input id="varName" placeholder="Например: Температура">
+      <button onclick="addVar()">Добавить</button>
+    </div>
+    <div class="row">
+      <label>Переменная:</label>
+      <select id="varsList"></select>
+    </div>
+  </div>
+
+  <!-- Вкладка 2 -->
+  <div class="panel" id="tab1">
+    <div class="row">
+      <label>Переменная:</label>
+      <select id="valVarSelect" onchange="renderValuesSelect()"></select>
+    </div>
+    <div class="row">
+      <label>Значение текстовое:</label>
+      <input id="valText" placeholder="Например: Дождь">
+    </div>
+    <div class="row">
+      <label>Значение числовое:</label>
+      <input id="valNum" type="number" step="any" placeholder="Например: 25">
+    </div>
+    <div class="row">
+      <label></label>
+      <button onclick="addValue()">Добавить</button>
+    </div>
+    <div class="row">
+      <label>Существующие значения:</label>
+      <select id="valsList"></select>
+      <button class="danger" onclick="deleteValue()">Удалить</button>
+    </div>
+  </div>
+
+  <!-- Вкладка 3 -->
+  <div class="panel" id="tab2">
+    <div class="row">
+      <label>Описание действия:</label>
+      <input id="actionDesc" placeholder="Например: Сидеть дома">
+      <button onclick="addAction()">Добавить</button>
+    </div>
+    <div class="row">
+      <label>Действие:</label>
+      <select id="actionsList"></select>
+      <button class="danger" onclick="deleteAction()">Удалить</button>
+    </div>
+  </div>
+
+  <!-- Вкладка 4 -->
+  <div class="panel" id="tab3">
+    <div style="margin-bottom:8px; font-size:14px;">Опишите правило в формате, указанном снизу:</div>
+    <textarea id="ruleEditor" rows="4" placeholder="ЕСЛИ 1 = 1 & 2 < 5 ТО 1"></textarea>
+    <div class="hint">Формат: <code>ЕСЛИ &lt;var_id&gt; = &lt;value_id&gt; [&amp; | |] &lt;var_id&gt; &lt; &lt;value_id&gt; ТО &lt;action_id&gt;</code></div>
+
+    <div class="row">
+      <label>Переменная:</label>
+      <select id="ruleVarSelect" onchange="renderRuleValues()"></select>
+      <select id="ruleOpSelect" style="max-width:70px;">
+        <option value="=">=</option>
+        <option value="<">&lt;</option>
+        <option value=">">&gt;</option>
+        <option value="<=">&lt;=</option>
+        <option value=">=">&gt;=</option>
+        <option value="!=">!=</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Значение:</label>
+      <select id="ruleValSelect"></select>
+      <button class="secondary" onclick="insertCondition('&')">+ И (&amp;)</button>
+      <button class="secondary" onclick="insertCondition('|')">+ ИЛИ (|)</button>
+    </div>
+    <div class="row">
+      <label>Действие:</label>
+      <select id="ruleActionSelect"></select>
+      <button class="secondary" onclick="insertAction()">Вставить ТО</button>
+    </div>
+    <div class="row">
+      <label></label>
+      <button onclick="addRule()">Добавить правило</button>
+    </div>
+    <div class="row">
+      <label>Правило:</label>
+      <select id="rulesList"></select>
+      <button class="danger" onclick="deleteRule()">Удалить правило</button>
+    </div>
+    <div class="error" id="ruleError"></div>
+  </div>
+
+  <!-- Вкладка 5: Машина вывода -->
+  <div class="panel" id="tab4">
+    <div class="hint">Задайте известные факты в рабочей памяти и запустите машину логического вывода:</div>
+    <div id="factsContainer"></div>
+    <button onclick="runInference()">Выполнить логический вывод</button>
+    <div id="inferenceOutput"></div>
+  </div>
+</div>
+
+<script>
+let state = { variables: [], values: [], actions: [], rules: [] };
+
+function openTab(idx) {
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', i === idx));
+  document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === idx));
+}
+
+async function api(url, method = 'GET', body = null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  if (res.status === 204) return null;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Ошибка запроса');
+  return data;
+}
+
+async function refresh() {
+  state = await api('/api/state');
+  state.variables = state.variables || [];
+  state.values = state.values || [];
+  state.actions = state.actions || [];
+  state.rules = state.rules || [];
+
+  const fillVars = (el) => {
+    el.innerHTML = state.variables.map(v => `<option value="${v.id}">${v.id} ${v.name}</option>`).join('');
+  };
+  fillVars(document.getElementById('varsList'));
+  fillVars(document.getElementById('valVarSelect'));
+  fillVars(document.getElementById('ruleVarSelect'));
+
+  document.getElementById('actionsList').innerHTML =
+    state.actions.map(a => `<option value="${a.id}">${a.id} {${a.description}}</option>`).join('');
+  document.getElementById('ruleActionSelect').innerHTML =
+    state.actions.map(a => `<option value="${a.id}">${a.id} {${a.description}}</option>`).join('');
+
+  document.getElementById('rulesList').innerHTML =
+    state.rules.map(r => `<option value="${r.id}">${r.id} {${r.raw_expression}}</option>`).join('');
+
+  renderValuesSelect();
+  renderRuleValues();
+  renderFactsForm();
+}
+
+function formatValLabel(v) {
+  let parts = [];
+  if (v.text_value) parts.push(v.text_value);
+  if (v.num_value !== null && v.num_value !== undefined) parts.push(v.num_value);
+  return `${v.id}: ${parts.join(' / ')}`;
+}
+
+function renderValuesSelect() {
+  const varId = Number(document.getElementById('valVarSelect').value);
+  const list = state.values.filter(v => v.variable_id === varId);
+  document.getElementById('valsList').innerHTML = list.map(v => `<option value="${v.id}">${formatValLabel(v)}</option>`).join('');
+}
+
+function renderRuleValues() {
+  const varId = Number(document.getElementById('ruleVarSelect').value);
+  const list = state.values.filter(v => v.variable_id === varId);
+  document.getElementById('ruleValSelect').innerHTML = list.map(v => `<option value="${v.id}">${formatValLabel(v)}</option>`).join('');
+}
+
+function renderFactsForm() {
+  const container = document.getElementById('factsContainer');
+  container.innerHTML = state.variables.map(v => {
+    const vals = state.values.filter(val => val.variable_id === v.id);
+    const opts = `<option value="">-- не задано --</option>` + vals.map(val => `<option value="${val.id}">${formatValLabel(val)}</option>`).join('');
+    return `<div class="row"><label>${v.name}:</label><select data-var="${v.id}" class="fact-select">${opts}</select></div>`;
+  }).join('');
+}
+
+async function addVar() {
+  const name = document.getElementById('varName').value.trim();
+  if (!name) return;
+  await api('/api/variables', 'POST', { name });
+  document.getElementById('varName').value = '';
+  await refresh();
+}
+
+async function addValue() {
+  const variable_id = Number(document.getElementById('valVarSelect').value);
+  const text_value = document.getElementById('valText').value.trim();
+  const numRaw = document.getElementById('valNum').value;
+  const num_value = numRaw === '' ? null : Number(numRaw);
+  await api('/api/values', 'POST', { variable_id, text_value, num_value });
+  document.getElementById('valText').value = '';
+  document.getElementById('valNum').value = '';
+  await refresh();
+}
+
+async function deleteValue() {
+  const id = document.getElementById('valsList').value;
+  if (!id) return;
+  await api('/api/values/' + id, 'DELETE');
+  await refresh();
+}
+
+async function addAction() {
+  const description = document.getElementById('actionDesc').value.trim();
+  if (!description) return;
+  await api('/api/actions', 'POST', { description });
+  document.getElementById('actionDesc').value = '';
+  await refresh();
+}
+
+async function deleteAction() {
+  const id = document.getElementById('actionsList').value;
+  if (!id) return;
+  await api('/api/actions/' + id, 'DELETE');
+  await refresh();
+}
+
+function insertCondition(logicOp) {
+  const ed = document.getElementById('ruleEditor');
+  const varId = document.getElementById('ruleVarSelect').value;
+  const op = document.getElementById('ruleOpSelect').value;
+  const valId = document.getElementById('ruleValSelect').value;
+  if (!varId || !valId) return;
+
+  const cond = `${varId} ${op} ${valId}`;
+  if (!ed.value.trim()) {
+    ed.value = `ЕСЛИ ${cond}`;
+  } else {
+    ed.value = `${ed.value.trim()} ${logicOp} ${cond}`;
+  }
+}
+
+function insertAction() {
+  const ed = document.getElementById('ruleEditor');
+  const actId = document.getElementById('ruleActionSelect').value;
+  if (!actId) return;
+  ed.value = `${ed.value.trim()} ТО ${actId}`;
+}
+
+async function addRule() {
+  const errEl = document.getElementById('ruleError');
+  errEl.textContent = '';
+  try {
+    const raw_expression = document.getElementById('ruleEditor').value.trim();
+    await api('/api/rules', 'POST', { raw_expression });
+    document.getElementById('ruleEditor').value = '';
+    await refresh();
+  } catch (e) {
+    errEl.textContent = e.message;
+  }
+}
+
+async function deleteRule() {
+  const id = document.getElementById('rulesList').value;
+  if (!id) return;
+  await api('/api/rules/' + id, 'DELETE');
+  await refresh();
+}
+
+async function runInference() {
+  const facts = [];
+  document.querySelectorAll('.fact-select').forEach(sel => {
+    if (sel.value) facts.push({ variable_id: Number(sel.dataset.var), value_id: Number(sel.value) });
+  });
+  const res = await api('/api/evaluate', 'POST', { facts });
+  const out = document.getElementById('inferenceOutput');
+  let html = `<div class="result-box"><strong>${res.conclusion}</strong><ul>`;
+  (res.triggered_rules || []).forEach(r => {
+    html += `<li><b>${r.human_rule}</b><br><small>${r.explanation}</small></li>`;
+  });
+  html += `</ul></div>`;
+  out.innerHTML = html;
+}
+
+refresh();
+</script>
+</body>
+</html>
