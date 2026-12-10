@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"embed"
-	"log/slog"
+	"io/fs"
+	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"lab3/internal/handler"
 	"lab3/internal/repository"
@@ -14,45 +16,48 @@ import (
 )
 
 //go:embed index.html
-var webFS embed.FS
+var embeddedWeb embed.FS
 
 func main() {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
 	dsn := os.Getenv("DB_DNS")
+	if dsn == "" {
+		log.Fatal("env базы данныз не указана")
+	}
 
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		slog.Error("failed to connect postgres", "err", err)
-		os.Exit(1)
+		log.Fatalf("ошибка создания пула подключений: %v", err)
 	}
 	defer pool.Close()
 
-	repo := repository.NewPostgresRepo(pool)
-	if err := repo.Migrate(ctx); err != nil {
-		slog.Error("migration failed", "err", err)
-		os.Exit(1)
+	if err := pool.Ping(ctx); err != nil {
+		log.Fatalf("не удалось подключиться к PostgreSQL: %v", err)
 	}
 
+	repo := repository.NewPostgresRepo(pool)
+	if err := repo.Migrate(context.Background()); err != nil {
+		log.Fatalf("ошибка миграции БД: %v", err)
+	}
+
+	webSub, err := fs.Sub(embeddedWeb, ".")
+	if err != nil {
+		log.Fatalf("ошибка доступа к embedded FS: %v", err)
+	}
+
+	h := handler.New(repo, webSub)
 	mux := http.NewServeMux()
-	h := handler.NewHandler(repo)
 	h.RegisterRoutes(mux)
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			data, err := webFS.ReadFile("index.html")
-			if err != nil {
-				http.Error(w, "index.html not found", http.StatusInternalServerError)
-				return
-			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write(data)
-		}
-	})
+	addr := os.Getenv("ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
 
-	addr := ":8080"
-	slog.Info("Редактор продукционных правил запущен", "url", "http://localhost"+addr)
+	log.Printf("сервер запущен на http://localhost%s", addr)
 	if err := http.ListenAndServe(addr, mux); err != nil {
-		slog.Error("server error", "err", err)
-		os.Exit(1)
+		log.Fatalf("ошибка HTTP-сервера: %v", err)
 	}
 }

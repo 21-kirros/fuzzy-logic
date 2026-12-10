@@ -3,245 +3,332 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io/fs"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"lab3/internal/domain"
 	"lab3/internal/engine"
 	"lab3/internal/parser"
-	"lab3/internal/repository"
 )
 
-type Handler struct {
-	repo *repository.PostgresRepo
+type Store interface {
+	CreateVariable(ctx context.Context, name string, start, end float64, isOutput bool) (domain.Variable, error)
+	DeleteVariable(ctx context.Context, id int) error
+	CreateTerm(ctx context.Context, varID int, name, funcType string, params []float64) (domain.Term, error)
+	DeleteTerm(ctx context.Context, termID int) error
+	ListVariablesWithTerms(ctx context.Context) ([]domain.Variable, error)
+	CreateRule(ctx context.Context, rawExpr string, parsed domain.ParsedFuzzyRule) (domain.FuzzyRule, error)
+	DeleteRule(ctx context.Context, ruleID int) error
+	ListRules(ctx context.Context) ([]domain.FuzzyRule, error)
 }
 
-func NewHandler(repo *repository.PostgresRepo) *Handler {
-	return &Handler{repo: repo}
+type Handler struct {
+	store Store
+	webFS fs.FS
+}
+
+func New(store Store, webFS fs.FS) *Handler {
+	return &Handler{store: store, webFS: webFS}
 }
 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/state", h.getState)
-	mux.HandleFunc("POST /api/variables", h.createVariable)
-	mux.HandleFunc("POST /api/values", h.createValue)
-	mux.HandleFunc("DELETE /api/values/{id}", h.deleteValue)
-	mux.HandleFunc("POST /api/actions", h.createAction)
-	mux.HandleFunc("DELETE /api/actions/{id}", h.deleteAction)
-	mux.HandleFunc("POST /api/rules", h.createRule)
-	mux.HandleFunc("DELETE /api/rules/{id}", h.deleteRule)
-	mux.HandleFunc("POST /api/evaluate", h.evaluate)
+	mux.HandleFunc("/", h.handleIndex)
+	mux.HandleFunc("/api/state", h.handleGetState)
+
+	mux.HandleFunc("/api/variables", h.handleVariables)
+	mux.HandleFunc("/api/variables/", h.handleVariableByID)
+
+	mux.HandleFunc("/api/terms", h.handleTerms)
+	mux.HandleFunc("/api/terms/", h.handleTermByID)
+
+	mux.HandleFunc("/api/rules", h.handleRules)
+	mux.HandleFunc("/api/rules/", h.handleRuleByID)
+
+	mux.HandleFunc("/api/evaluate", h.handleEvaluate)
 }
 
-func (h *Handler) getState(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	vars, err := h.repo.ListVariables(ctx)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+func (h *Handler) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
 		return
 	}
-	vals, err := h.repo.ListAllValues(ctx)
+	data, err := fs.ReadFile(h.webFS, "index.html")
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		http.Error(w, "не удалось прочитать index.html: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	actions, err := h.repo.ListActions(ctx)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	rules, err := h.repo.ListRules(ctx)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(data)
+}
 
+func (h *Handler) handleGetState(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	vars, err := h.store.ListVariablesWithTerms(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	rules, err := h.store.ListRules(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"variables": vars,
-		"values":    vals,
-		"actions":   actions,
 		"rules":     rules,
 	})
 }
 
-func (h *Handler) createVariable(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name string `json:"name"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Name == "" {
-		writeErr(w, http.StatusBadRequest, "имя переменной не может быть пустым")
+func (h *Handler) handleVariables(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
 		return
 	}
-	v, err := h.repo.CreateVariable(r.Context(), req.Name)
+	var req struct {
+		Name       string  `json:"name"`
+		RangeStart float64 `json:"range_start"`
+		RangeEnd   float64 `json:"range_end"`
+		IsOutput   bool    `json:"is_output"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "некорректный JSON")
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "имя переменной обязательно")
+		return
+	}
+	if req.RangeEnd <= req.RangeStart {
+		writeError(w, http.StatusBadRequest, "верхняя граница диапазона должна быть больше нижней")
+		return
+	}
+
+	v, err := h.store.CreateVariable(r.Context(), req.Name, req.RangeStart, req.RangeEnd, req.IsOutput)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, v)
 }
 
-func (h *Handler) createValue(w http.ResponseWriter, r *http.Request) {
-	var req domain.VariableValue
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.VariableID == 0 {
-		writeErr(w, http.StatusBadRequest, "некорректные данные значения")
+func (h *Handler) handleVariableByID(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseTrailingID(r.URL.Path, "/api/variables/")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "некорректный id переменной")
 		return
 	}
-	if req.TextValue == "" && req.NumValue == nil {
-		writeErr(w, http.StatusBadRequest, "укажите текстовое или числовое значение")
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w)
 		return
 	}
-	v, err := h.repo.CreateValue(r.Context(), req)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	if err := h.store.DeleteVariable(r.Context(), id); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, v)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
-func (h *Handler) deleteValue(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.PathValue("id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid id")
+func (h *Handler) handleTerms(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
 		return
 	}
-	if err := h.repo.DeleteValue(r.Context(), id); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *Handler) createAction(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Description string `json:"description"`
+		VariableID int       `json:"variable_id"`
+		Name       string    `json:"name"`
+		FuncType   string    `json:"func_type"`
+		Params     []float64 `json:"params"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Description == "" {
-		writeErr(w, http.StatusBadRequest, "описание действия не может быть пустым")
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "некорректный JSON")
 		return
 	}
-	a, err := h.repo.CreateAction(r.Context(), req.Description)
+	req.Name = strings.TrimSpace(req.Name)
+	if req.VariableID <= 0 || req.Name == "" {
+		writeError(w, http.StatusBadRequest, "укажите переменную и название терма")
+		return
+	}
+	if req.FuncType == "" {
+		req.FuncType = "trapezoid"
+	}
+	if err := validateTermParams(req.FuncType, req.Params); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	t, err := h.store.CreateTerm(r.Context(), req.VariableID, req.Name, req.FuncType, req.Params)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, a)
+	writeJSON(w, http.StatusCreated, t)
 }
 
-func (h *Handler) deleteAction(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.PathValue("id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid id")
+func (h *Handler) handleTermByID(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseTrailingID(r.URL.Path, "/api/terms/")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "некорректный id терма")
 		return
 	}
-	if err := h.repo.DeleteAction(r.Context(), id); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	if err := h.store.DeleteTerm(r.Context(), id); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
-func (h *Handler) createRule(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) handleRules(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
 	var req struct {
 		RawExpression string `json:"raw_expression"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid json")
+		writeError(w, http.StatusBadRequest, "некорректный JSON")
+		return
+	}
+	req.RawExpression = strings.TrimSpace(req.RawExpression)
+	if req.RawExpression == "" {
+		writeError(w, http.StatusBadRequest, "текст правила не может быть пустым")
 		return
 	}
 
-	ctx := r.Context()
-	varsMap, valsMap, actsMap, err := h.loadLookups(ctx)
+	vars, err := h.store.ListVariablesWithTerms(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	parsed, err := parser.ParseAndValidate(req.RawExpression, varsMap, valsMap, actsMap)
+	parsed, err := parser.ParseFuzzyRule(req.RawExpression, vars)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	rule, err := h.repo.CreateRule(ctx, req.RawExpression, parsed)
+	rule, err := h.store.CreateRule(r.Context(), req.RawExpression, parsed)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, rule)
 }
 
-func (h *Handler) deleteRule(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.PathValue("id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid id")
+func (h *Handler) handleRuleByID(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseTrailingID(r.URL.Path, "/api/rules/")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "некорректный id правила")
 		return
 	}
-	if err := h.repo.DeleteRule(r.Context(), id); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	if err := h.store.DeleteRule(r.Context(), id); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
-func (h *Handler) evaluate(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Facts []domain.Fact `json:"facts"`
+func (h *Handler) handleEvaluate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
 	}
+	var req domain.EvaluateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid json")
+		writeError(w, http.StatusBadRequest, "некорректный JSON")
+		return
+	}
+	if req.OutVarID <= 0 {
+		writeError(w, http.StatusBadRequest, "выберите выходную переменную")
 		return
 	}
 
-	ctx := r.Context()
-	varsMap, valsMap, actsMap, err := h.loadLookups(ctx)
+	vars, err := h.store.ListVariablesWithTerms(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	rules, err := h.repo.ListRules(ctx)
+	rules, err := h.store.ListRules(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	res := engine.Evaluate(req.Facts, rules, varsMap, valsMap, actsMap)
+	res, err := engine.EvaluateFuzzy(vars, rules, req.Inputs, req.OutVarID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (h *Handler) loadLookups(ctx context.Context) (map[int]domain.Variable, map[int]domain.VariableValue, map[int]domain.Action, error) {
-	vars, err := h.repo.ListVariables(ctx)
-	if err != nil {
-		return nil, nil, nil, err
+func validateTermParams(funcType string, params []float64) error {
+	switch funcType {
+	case "triangle":
+		if len(params) != 3 {
+			return fmt.Errorf("для треугольной функции нужно 3 параметра [a, b, c]")
+		}
+		if !(params[0] <= params[1] && params[1] <= params[2]) {
+			return fmt.Errorf("параметры треугольника должны идти по неубыванию: a <= b <= c")
+		}
+	case "gaussian":
+		if len(params) != 2 {
+			return fmt.Errorf("для гауссовой функции нужно 2 параметра [mean, sigma]")
+		}
+		if params[1] <= 0 {
+			return fmt.Errorf("sigma для гауссовой функции должна быть больше 0")
+		}
+	case "trapezoid":
+		if len(params) != 4 {
+			return fmt.Errorf("для трапециевидной функции нужно 4 параметра [a, b, c, d]")
+		}
+		if !(params[0] <= params[1] && params[1] <= params[2] && params[2] <= params[3]) {
+			return fmt.Errorf("параметры трапеции должны идти по неубыванию: a <= b <= c <= d")
+		}
+	default:
+		return fmt.Errorf("неизвестный тип функции принадлежности: %s", funcType)
 	}
-	vals, err := h.repo.ListAllValues(ctx)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	acts, err := h.repo.ListActions(ctx)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
-	varsMap := make(map[int]domain.Variable, len(vars))
-	for _, v := range vars {
-		varsMap[v.ID] = v
-	}
-	valsMap := make(map[int]domain.VariableValue, len(vals))
-	for _, v := range vals {
-		valsMap[v.ID] = v
-	}
-	actsMap := make(map[int]domain.Action, len(acts))
-	for _, a := range acts {
-		actsMap[a.ID] = a
-	}
-	return varsMap, valsMap, actsMap, nil
+	return nil
 }
 
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+func parseTrailingID(path, prefix string) (int, bool) {
+	raw := strings.TrimPrefix(path, prefix)
+	raw = strings.Trim(raw, "/")
+	if raw == "" || strings.Contains(raw, "/") {
+		return 0, false
+	}
+	id, err := strconv.Atoi(raw)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
 }
 
-func writeErr(w http.ResponseWriter, code int, msg string) {
-	writeJSON(w, code, map[string]string{"error": msg})
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func methodNotAllowed(w http.ResponseWriter) {
+	writeError(w, http.StatusMethodNotAllowed, "метод не поддерживается")
 }

@@ -1,315 +1,727 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<title>Редактор продукционных правил (ЛР №3)</title>
-<style>
-body { font-family: system-ui, sans-serif; background: #f3f4f6; color: #111827; margin: 0; padding: 20px; }
-.tabs { display: flex; background: #e2e8f0; border-bottom: 1px solid #cbd5e1; }
-.tab { padding: 10px 16px; cursor: pointer; border: none; background: transparent; color: #111827; font-size: 14px; }
-.tab.active { background: #ffffff; color: #000000; font-weight: 600; border-top: 2px solid #2563eb; }
-input, select, textarea { flex: 1; padding: 7px 10px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 14px; color: #111827; background: #ffffff; }
-input::placeholder, textarea::placeholder { color: #6b7280; }
-  .window { max-width: 860px; margin: 0 auto; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-  .titlebar { background: #2d3748; color: #fff; padding: 10px 16px; font-weight: 600; border-radius: 6px 6px 0 0; }
-  .panel { display: none; padding: 20px; }
-  .panel.active { display: block; }
-  .row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
-  label { width: 180px; font-size: 14px; }
-  input, select, textarea { flex: 1; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 14px; }
-  button { padding: 7px 14px; cursor: pointer; background: #2563eb; color: #fff; border: none; border-radius: 4px; font-size: 14px; }
-  button.danger { background: #dc2626; }
-  button.secondary { background: #475569; }
-  .hint { font-size: 13px; color: #475569; background: #f8fafc; padding: 8px 12px; border-left: 3px solid #2563eb; margin: 10px 0; }
-  .error { color: #dc2626; margin-top: 8px; font-size: 14px; }
-  .result-box { background: #f0fdf4; border: 1px solid #86efac; padding: 12px; border-radius: 4px; margin-top: 12px; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ЛР №4 — Нечёткий регулятор</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1160px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    textarea { min-height: 74px; font-family: ui-monospace, monospace; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 110px; }
+    button {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; color: var(--text); }
+    button.success { background: var(--accent-2); color: #052e16; }
+    button.danger { background: var(--danger); color: #fff; padding: 6px 10px; font-size: 12px; }
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      background: #1e3a8a;
+      color: #bfdbfe;
+      margin-left: 6px;
+    }
+    canvas {
+      width: 100%;
+      height: 260px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: block;
+    }
+    .result-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .big-num { font-size: 28px; font-weight: 700; color: var(--accent-2); }
+    .trace-line { font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      z-index: 50;
+    }
+  </style>
 </head>
 <body>
-<div class="window">
-  <div class="titlebar">Редактор продукционных правил</div>
+<div class="container">
+  <h1>Нечёткий регулятор (Лабораторная работа №4)</h1>
+  <div class="subtitle">Переменные и термы → Правила нечёткого вывода → Расчёт и дефазификация</div>
+
   <div class="tabs">
-    <button class="tab active" onclick="openTab(0)">Создание переменных</button>
-    <button class="tab" onclick="openTab(1)">Определение значений переменных</button>
-    <button class="tab" onclick="openTab(2)">Определение действий</button>
-    <button class="tab" onclick="openTab(3)">Создание правил</button>
-    <button class="tab" onclick="openTab(4)">Логический вывод и объяснение</button>
+    <button class="tab-btn active" data-tab="tab-vars">1. Создание переменных</button>
+    <button class="tab-btn" data-tab="tab-rules">2. Создание правил</button>
+    <button class="tab-btn" data-tab="tab-solve">3. Поиск решения</button>
   </div>
 
-  <!-- Вкладка 1 -->
-  <div class="panel active" id="tab0">
-    <div class="row">
-      <label>Имя переменной:</label>
-      <input id="varName" placeholder="Например: Температура">
-      <button onclick="addVar()">Добавить</button>
-    </div>
-    <div class="row">
-      <label>Переменная:</label>
-      <select id="varsList"></select>
+  <!-- ВКЛАДКА 1: СОЗДАНИЕ ПЕРЕМЕННЫХ И ТЕРМОВ -->
+  <div id="tab-vars" class="tab-content active">
+    <div class="grid-2">
+      <div>
+        <div class="card">
+          <h2>Новая переменная</h2>
+          <label>Название</label>
+          <input id="varName" placeholder="Например: Температура или Мощность" />
+          <div class="row">
+            <div>
+              <label>Минимум шкалы</label>
+              <input id="varStart" type="number" step="any" value="0" />
+            </div>
+            <div>
+              <label>Максимум шкалы</label>
+              <input id="varEnd" type="number" step="any" value="100" />
+            </div>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;color:var(--text);">
+            <input id="varIsOutput" type="checkbox" style="width:auto;margin:0;" />
+            Выходная переменная регулятора
+          </label>
+          <button onclick="createVariable()">Добавить переменную</button>
+        </div>
+
+        <div class="card">
+          <h2>Добавить нечёткий терм</h2>
+          <label>Переменная</label>
+          <select id="termVarSelect" onchange="renderVarChart()"></select>
+
+          <label>Название терма</label>
+          <input id="termName" placeholder="Например: Низкая, Средняя, Высокая" />
+
+          <label>Тип функции принадлежности</label>
+          <select id="termFuncType" onchange="updateParamHint()">
+            <option value="trapezoid">Трапеция [a, b, c, d]</option>
+            <option value="triangle">Треугольник [a, b, c]</option>
+            <option value="gaussian">Гаусс [mean, sigma]</option>
+          </select>
+
+          <label id="termParamsLabel">Параметры (через запятую): [a, b, c, d]</label>
+          <input id="termParams" value="0, 10, 30, 40" oninput="renderVarChart()" />
+
+          <button class="success" onclick="createTerm()">Сохранить терм</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>График функций принадлежности выбранной переменной</h2>
+          <canvas id="varChart" width="540" height="260"></canvas>
+          <div style="margin-top:12px;" id="termsList"></div>
+        </div>
+
+        <div class="card">
+          <h2>Список переменных в БД</h2>
+          <div id="varsList"></div>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- Вкладка 2 -->
-  <div class="panel" id="tab1">
-    <div class="row">
-      <label>Переменная:</label>
-      <select id="valVarSelect" onchange="renderValuesSelect()"></select>
-    </div>
-    <div class="row">
-      <label>Значение текстовое:</label>
-      <input id="valText" placeholder="Например: Дождь">
-    </div>
-    <div class="row">
-      <label>Значение числовое:</label>
-      <input id="valNum" type="number" step="any" placeholder="Например: 25">
-    </div>
-    <div class="row">
-      <label></label>
-      <button onclick="addValue()">Добавить</button>
-    </div>
-    <div class="row">
-      <label>Существующие значения:</label>
-      <select id="valsList"></select>
-      <button class="danger" onclick="deleteValue()">Удалить</button>
+  <!-- ВКЛАДКА 2: СОЗДАНИЕ ПРАВИЛ -->
+  <div id="tab-rules" class="tab-content">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Конструктор нечёткого правила</h2>
+
+        <label>Входная переменная</label>
+        <select id="ruleCondVar" onchange="populateRuleCondTerms()"></select>
+
+        <label>Терм входной переменной</label>
+        <select id="ruleCondTerm"></select>
+
+        <div class="row" style="margin-bottom:12px;">
+          <button class="secondary" onclick="appendCondition('')">Задать условие</button>
+          <button class="secondary" onclick="appendCondition('&')">+ И (&amp;)</button>
+          <button class="secondary" onclick="appendCondition('|')">+ ИЛИ (|)</button>
+        </div>
+
+        <label>Выходная переменная</label>
+        <select id="ruleOutVar" onchange="populateRuleOutTerms()"></select>
+
+        <label>Терм выходной переменной</label>
+        <select id="ruleOutTerm"></select>
+
+        <div style="margin-bottom:12px;">
+          <button class="secondary" onclick="insertThenPart()">Вставить ТО</button>
+        </div>
+
+        <label>Формула правила</label>
+        <textarea id="ruleExpr" placeholder="ЕСЛИ 1 = 1 & 2 = 4 ТО 3 = 6"></textarea>
+
+        <button class="success" onclick="createRule()">Сохранить правило</button>
+      </div>
+
+      <div class="card">
+        <h2>Сохранённые правила</h2>
+        <div id="rulesList"></div>
+      </div>
     </div>
   </div>
 
-  <!-- Вкладка 3 -->
-  <div class="panel" id="tab2">
-    <div class="row">
-      <label>Описание действия:</label>
-      <input id="actionDesc" placeholder="Например: Сидеть дома">
-      <button onclick="addAction()">Добавить</button>
-    </div>
-    <div class="row">
-      <label>Действие:</label>
-      <select id="actionsList"></select>
-      <button class="danger" onclick="deleteAction()">Удалить</button>
-    </div>
-  </div>
+  <!-- ВКЛАДКА 3: ПОИСК РЕШЕНИЯ -->
+  <div id="tab-solve" class="tab-content">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Входные данные и запуск расчёта</h2>
+        <div id="solveInputsContainer"></div>
 
-  <!-- Вкладка 4 -->
-  <div class="panel" id="tab3">
-    <div style="margin-bottom:8px; font-size:14px;">Опишите правило в формате, указанном снизу:</div>
-    <textarea id="ruleEditor" rows="4" placeholder="ЕСЛИ 1 = 1 & 2 < 5 ТО 1"></textarea>
-    <div class="hint">Формат: <code>ЕСЛИ &lt;var_id&gt; = &lt;value_id&gt; [&amp; | |] &lt;var_id&gt; &lt; &lt;value_id&gt; ТО &lt;action_id&gt;</code></div>
+        <label style="margin-top:8px;">Целевая выходная переменная</label>
+        <select id="solveOutVar"></select>
 
-    <div class="row">
-      <label>Переменная:</label>
-      <select id="ruleVarSelect" onchange="renderRuleValues()"></select>
-      <select id="ruleOpSelect" style="max-width:70px;">
-        <option value="=">=</option>
-        <option value="<">&lt;</option>
-        <option value=">">&gt;</option>
-        <option value="<=">&lt;=</option>
-        <option value=">=">&gt;=</option>
-        <option value="!=">!=</option>
-      </select>
-    </div>
-    <div class="row">
-      <label>Значение:</label>
-      <select id="ruleValSelect"></select>
-      <button class="secondary" onclick="insertCondition('&')">+ И (&amp;)</button>
-      <button class="secondary" onclick="insertCondition('|')">+ ИЛИ (|)</button>
-    </div>
-    <div class="row">
-      <label>Действие:</label>
-      <select id="ruleActionSelect"></select>
-      <button class="secondary" onclick="insertAction()">Вставить ТО</button>
-    </div>
-    <div class="row">
-      <label></label>
-      <button onclick="addRule()">Добавить правило</button>
-    </div>
-    <div class="row">
-      <label>Правило:</label>
-      <select id="rulesList"></select>
-      <button class="danger" onclick="deleteRule()">Удалить правило</button>
-    </div>
-    <div class="error" id="ruleError"></div>
-  </div>
+        <button class="success" onclick="runEvaluation()">Рассчитать</button>
+      </div>
 
-  <!-- Вкладка 5: Машина вывода -->
-  <div class="panel" id="tab4">
-    <div class="hint">Задайте известные факты в рабочей памяти и запустите машину логического вывода:</div>
-    <div id="factsContainer"></div>
-    <button onclick="runInference()">Выполнить логический вывод</button>
-    <div id="inferenceOutput"></div>
+      <div class="card">
+        <h2>Результат и дефазификация (центр тяжести)</h2>
+        <div class="result-box" id="solveSummary">
+          <div style="color:var(--muted);">Введите значения входов и нажмите «Рассчитать».</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Агрегированное выходное нечёткое множество</h2>
+      <canvas id="outChart" width="1100" height="260"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Объяснение логического вывода</h2>
+      <div id="solveExplanation"></div>
+    </div>
   </div>
 </div>
 
-<script>
-let state = { variables: [], values: [], actions: [], rules: [] };
+<div class="toast" id="toast"></div>
 
-function openTab(idx) {
-  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', i === idx));
-  document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === idx));
+<script>
+let state = { variables: [], rules: [] };
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
 }
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'tab-vars') renderVarChart();
+  });
+});
 
 async function api(url, method = 'GET', body = null) {
   const opts = { method, headers: { 'Content-Type': 'application/json' } };
-  if (body) opts.body = JSON.stringify(body);
+  if (body !== null) opts.body = JSON.stringify(body);
   const res = await fetch(url, opts);
-  if (res.status === 204) return null;
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Ошибка запроса');
   return data;
 }
 
-async function refresh() {
+async function loadState() {
   state = await api('/api/state');
-  state.variables = state.variables || [];
-  state.values = state.values || [];
-  state.actions = state.actions || [];
-  state.rules = state.rules || [];
-
-  const fillVars = (el) => {
-    el.innerHTML = state.variables.map(v => `<option value="${v.id}">${v.id} ${v.name}</option>`).join('');
-  };
-  fillVars(document.getElementById('varsList'));
-  fillVars(document.getElementById('valVarSelect'));
-  fillVars(document.getElementById('ruleVarSelect'));
-
-  document.getElementById('actionsList').innerHTML =
-    state.actions.map(a => `<option value="${a.id}">${a.id} {${a.description}}</option>`).join('');
-  document.getElementById('ruleActionSelect').innerHTML =
-    state.actions.map(a => `<option value="${a.id}">${a.id} {${a.description}}</option>`).join('');
-
-  document.getElementById('rulesList').innerHTML =
-    state.rules.map(r => `<option value="${r.id}">${r.id} {${r.raw_expression}}</option>`).join('');
-
-  renderValuesSelect();
-  renderRuleValues();
-  renderFactsForm();
+  renderAll();
 }
 
-function formatValLabel(v) {
-  let parts = [];
-  if (v.text_value) parts.push(v.text_value);
-  if (v.num_value !== null && v.num_value !== undefined) parts.push(v.num_value);
-  return `${v.id}: ${parts.join(' / ')}`;
+function renderAll() {
+  renderVarsTab();
+  renderRulesTab();
+  renderSolveTab();
 }
 
-function renderValuesSelect() {
-  const varId = Number(document.getElementById('valVarSelect').value);
-  const list = state.values.filter(v => v.variable_id === varId);
-  document.getElementById('valsList').innerHTML = list.map(v => `<option value="${v.id}">${formatValLabel(v)}</option>`).join('');
+function renderVarsTab() {
+  const varSel = document.getElementById('termVarSelect');
+  const prevVarID = Number(varSel.value) || (state.variables[0]?.id ?? 0);
+
+  varSel.innerHTML = state.variables.map(v =>
+    `<option value="${v.id}">#${v.id} ${escapeHtml(v.name)} [${v.range_start}..${v.range_end}]${v.is_output ? ' (выход)' : ''}</option>`
+  ).join('');
+  if (prevVarID) varSel.value = String(prevVarID);
+
+  document.getElementById('varsList').innerHTML = state.variables.length
+    ? state.variables.map(v => `
+      <div class="list-item">
+        <div>
+          <strong>#${v.id} ${escapeHtml(v.name)}</strong>
+          <span class="badge">${v.is_output ? 'Выход' : 'Вход'}</span>
+          <div style="color:var(--muted);font-size:12px;">Диапазон: [${v.range_start}; ${v.range_end}], термов: ${v.terms?.length || 0}</div>
+        </div>
+        <button class="danger" onclick="deleteVariable(${v.id})">Удалить</button>
+      </div>`).join('')
+    : '<div style="color:var(--muted);">Переменных пока нет.</div>';
+
+  renderVarChart();
 }
 
-function renderRuleValues() {
-  const varId = Number(document.getElementById('ruleVarSelect').value);
-  const list = state.values.filter(v => v.variable_id === varId);
-  document.getElementById('ruleValSelect').innerHTML = list.map(v => `<option value="${v.id}">${formatValLabel(v)}</option>`).join('');
-}
-
-function renderFactsForm() {
-  const container = document.getElementById('factsContainer');
-  container.innerHTML = state.variables.map(v => {
-    const vals = state.values.filter(val => val.variable_id === v.id);
-    const opts = `<option value="">-- не задано --</option>` + vals.map(val => `<option value="${val.id}">${formatValLabel(val)}</option>`).join('');
-    return `<div class="row"><label>${v.name}:</label><select data-var="${v.id}" class="fact-select">${opts}</select></div>`;
-  }).join('');
-}
-
-async function addVar() {
-  const name = document.getElementById('varName').value.trim();
-  if (!name) return;
-  await api('/api/variables', 'POST', { name });
-  document.getElementById('varName').value = '';
-  await refresh();
-}
-
-async function addValue() {
-  const variable_id = Number(document.getElementById('valVarSelect').value);
-  const text_value = document.getElementById('valText').value.trim();
-  const numRaw = document.getElementById('valNum').value;
-  const num_value = numRaw === '' ? null : Number(numRaw);
-  await api('/api/values', 'POST', { variable_id, text_value, num_value });
-  document.getElementById('valText').value = '';
-  document.getElementById('valNum').value = '';
-  await refresh();
-}
-
-async function deleteValue() {
-  const id = document.getElementById('valsList').value;
-  if (!id) return;
-  await api('/api/values/' + id, 'DELETE');
-  await refresh();
-}
-
-async function addAction() {
-  const description = document.getElementById('actionDesc').value.trim();
-  if (!description) return;
-  await api('/api/actions', 'POST', { description });
-  document.getElementById('actionDesc').value = '';
-  await refresh();
-}
-
-async function deleteAction() {
-  const id = document.getElementById('actionsList').value;
-  if (!id) return;
-  await api('/api/actions/' + id, 'DELETE');
-  await refresh();
-}
-
-function insertCondition(logicOp) {
-  const ed = document.getElementById('ruleEditor');
-  const varId = document.getElementById('ruleVarSelect').value;
-  const op = document.getElementById('ruleOpSelect').value;
-  const valId = document.getElementById('ruleValSelect').value;
-  if (!varId || !valId) return;
-
-  const cond = `${varId} ${op} ${valId}`;
-  if (!ed.value.trim()) {
-    ed.value = `ЕСЛИ ${cond}`;
+function updateParamHint() {
+  const ft = document.getElementById('termFuncType').value;
+  const lbl = document.getElementById('termParamsLabel');
+  const inp = document.getElementById('termParams');
+  if (ft === 'triangle') {
+    lbl.textContent = 'Параметры (через запятую): [a, b, c]';
+    inp.value = '10, 25, 40';
+  } else if (ft === 'gaussian') {
+    lbl.textContent = 'Параметры (через запятую): [mean, sigma]';
+    inp.value = '50, 12';
   } else {
-    ed.value = `${ed.value.trim()} ${logicOp} ${cond}`;
+    lbl.textContent = 'Параметры (через запятую): [a, b, c, d]';
+    inp.value = '0, 10, 30, 40';
+  }
+  renderVarChart();
+}
+
+function parseParamsInput() {
+  return document.getElementById('termParams').value
+    .split(',')
+    .map(s => Number(s.trim()))
+    .filter(n => !Number.isNaN(n));
+}
+
+function evalMembership(funcType, params, x) {
+  if (funcType === 'triangle' && params.length === 3) {
+    const [a, b, c] = params;
+    if (x <= a || x >= c) return 0;
+    if (x === b) return 1;
+    if (x < b) return b - a === 0 ? 1 : clamp01((x - a) / (b - a));
+    return c - b === 0 ? 1 : clamp01((c - x) / (c - b));
+  }
+  if (funcType === 'gaussian' && params.length === 2) {
+    const [mean, sigma] = params;
+    if (sigma <= 0) return x === mean ? 1 : 0;
+    const d = x - mean;
+    return clamp01(Math.exp(-(d * d) / (2 * sigma * sigma)));
+  }
+  if (params.length === 4) {
+    const [a, b, c, d] = params;
+    if (x <= a || x >= d) return 0;
+    if (x >= b && x <= c) return 1;
+    if (x < b) return b - a === 0 ? 1 : clamp01((x - a) / (b - a));
+    return d - c === 0 ? 1 : clamp01((d - x) / (d - c));
+  }
+  return 0;
+}
+
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+function renderVarChart() {
+  const varID = Number(document.getElementById('termVarSelect').value);
+  const v = state.variables.find(x => x.id === varID);
+  const termsDiv = document.getElementById('termsList');
+
+  if (!v) {
+    termsDiv.innerHTML = '';
+    clearCanvas('varChart');
+    return;
+  }
+
+  termsDiv.innerHTML = (v.terms || []).map(t => `
+    <div class="list-item">
+      <div>
+        <strong>#${t.id} ${escapeHtml(t.name)}</strong>
+        <span class="badge">${t.func_type}</span>
+        <span style="color:var(--muted);font-size:12px;">[${t.params.join(', ')}]</span>
+      </div>
+      <button class="danger" onclick="deleteTerm(${t.id})">Удалить</button>
+    </div>`).join('') || '<div style="color:var(--muted);">У этой переменной пока нет термов.</div>';
+
+  const draftName = document.getElementById('termName').value.trim() || 'Предпросмотр';
+  const draftType = document.getElementById('termFuncType').value;
+  const draftParams = parseParamsInput();
+
+  const series = (v.terms || []).map(t => ({
+    label: `#${t.id} ${t.name}`,
+    fn: x => evalMembership(t.func_type, t.params, x)
+  }));
+  series.push({
+    label: `Черновик: ${draftName}`,
+    fn: x => evalMembership(draftType, draftParams, x),
+    dashed: true
+  });
+
+  drawMultiCurve('varChart', v.range_start, v.range_end, series, null);
+}
+
+function drawMultiCurve(canvasId, startX, endX, series, verticalMarkX) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const padL = 42, padR = 16, padT = 16, padB = 30;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padL, padT);
+  ctx.lineTo(padL, padT + plotH);
+  ctx.lineTo(padL + plotW, padT + plotH);
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '11px sans-serif';
+  ctx.fillText('1.0', 10, padT + 6);
+  ctx.fillText('0.0', 14, padT + plotH);
+  ctx.fillText(String(startX), padL, h - 8);
+  ctx.fillText(String(endX), padL + plotW - 24, h - 8);
+
+  const palette = ['#38bdf8', '#22c55e', '#f59e0b', '#e879f9', '#f87171', '#a78bfa'];
+  const span = (endX - startX) || 1;
+  const steps = 200;
+
+  series.forEach((s, idx) => {
+    ctx.save();
+    ctx.strokeStyle = palette[idx % palette.length];
+    ctx.lineWidth = s.dashed ? 1.6 : 2.3;
+    if (s.dashed) ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const xVal = startX + (span * i) / steps;
+      const yVal = clamp01(s.fn(xVal));
+      const px = padL + ((xVal - startX) / span) * plotW;
+      const py = padT + plotH - yVal * plotH;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  if (verticalMarkX !== null && !Number.isNaN(verticalMarkX)) {
+    const px = padL + clamp01((verticalMarkX - startX) / span) * plotW;
+    ctx.save();
+    ctx.strokeStyle = '#facc15';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(px, padT);
+    ctx.lineTo(px, padT + plotH);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
-function insertAction() {
-  const ed = document.getElementById('ruleEditor');
-  const actId = document.getElementById('ruleActionSelect').value;
-  if (!actId) return;
-  ed.value = `${ed.value.trim()} ТО ${actId}`;
+function clearCanvas(id) {
+  const c = document.getElementById(id);
+  c.getContext('2d').clearRect(0, 0, c.width, c.height);
 }
 
-async function addRule() {
-  const errEl = document.getElementById('ruleError');
-  errEl.textContent = '';
+async function createVariable() {
   try {
-    const raw_expression = document.getElementById('ruleEditor').value.trim();
-    await api('/api/rules', 'POST', { raw_expression });
-    document.getElementById('ruleEditor').value = '';
-    await refresh();
-  } catch (e) {
-    errEl.textContent = e.message;
+    await api('/api/variables', 'POST', {
+      name: document.getElementById('varName').value,
+      range_start: Number(document.getElementById('varStart').value),
+      range_end: Number(document.getElementById('varEnd').value),
+      is_output: document.getElementById('varIsOutput').checked
+    });
+    document.getElementById('varName').value = '';
+    showToast('Переменная добавлена');
+    await loadState();
+  } catch (e) { showToast(e.message); }
+}
+
+async function deleteVariable(id) {
+  try {
+    await api(`/api/variables/${id}`, 'DELETE');
+    showToast('Переменная удалена');
+    await loadState();
+  } catch (e) { showToast(e.message); }
+}
+
+async function createTerm() {
+  try {
+    await api('/api/terms', 'POST', {
+      variable_id: Number(document.getElementById('termVarSelect').value),
+      name: document.getElementById('termName').value,
+      func_type: document.getElementById('termFuncType').value,
+      params: parseParamsInput()
+    });
+    document.getElementById('termName').value = '';
+    showToast('Терм сохранён');
+    await loadState();
+  } catch (e) { showToast(e.message); }
+}
+
+async function deleteTerm(id) {
+  try {
+    await api(`/api/terms/${id}`, 'DELETE');
+    showToast('Терм удалён');
+    await loadState();
+  } catch (e) { showToast(e.message); }
+}
+
+function renderRulesTab() {
+  const inputVars = state.variables.filter(v => !v.is_output);
+  const outputVars = state.variables.filter(v => v.is_output);
+
+  const condVarSel = document.getElementById('ruleCondVar');
+  condVarSel.innerHTML = inputVars.map(v => `<option value="${v.id}">#${v.id} ${escapeHtml(v.name)}</option>`).join('');
+  populateRuleCondTerms();
+
+  const outVarSel = document.getElementById('ruleOutVar');
+  outVarSel.innerHTML = outputVars.map(v => `<option value="${v.id}">#${v.id} ${escapeHtml(v.name)}</option>`).join('');
+  populateRuleOutTerms();
+
+  const varByID = Object.fromEntries(state.variables.map(v => [v.id, v]));
+  const termByID = {};
+  state.variables.forEach(v => (v.terms || []).forEach(t => { termByID[t.id] = t; }));
+
+  document.getElementById('rulesList').innerHTML = state.rules.length
+    ? state.rules.map(r => {
+      const conds = (r.parsed?.conditions || []).map(c =>
+        `${c.logic_op ? c.logic_op + ' ' : ''}${varByID[c.var_id]?.name || c.var_id} = ${termByID[c.term_id]?.name || c.term_id}`
+      ).join(' ');
+      const outV = varByID[r.parsed?.out_var_id]?.name || r.parsed?.out_var_id;
+      const outT = termByID[r.parsed?.out_term_id]?.name || r.parsed?.out_term_id;
+      return `
+        <div class="list-item">
+          <div>
+            <div><strong>#${r.id}</strong> <code>${escapeHtml(r.raw_expression)}</code></div>
+            <div style="color:var(--muted);font-size:12px;">ЕСЛИ ${escapeHtml(conds)} ТО ${escapeHtml(outV)} = ${escapeHtml(outT)}</div>
+          </div>
+          <button class="danger" onclick="deleteRule(${r.id})">Удалить</button>
+        </div>`;
+    }).join('')
+    : '<div style="color:var(--muted);">Правил пока нет.</div>';
+}
+
+function populateRuleCondTerms() {
+  const vid = Number(document.getElementById('ruleCondVar').value);
+  const v = state.variables.find(x => x.id === vid);
+  document.getElementById('ruleCondTerm').innerHTML = (v?.terms || [])
+    .map(t => `<option value="${t.id}">#${t.id} ${escapeHtml(t.name)}</option>`).join('');
+}
+
+function populateRuleOutTerms() {
+  const vid = Number(document.getElementById('ruleOutVar').value);
+  const v = state.variables.find(x => x.id === vid);
+  document.getElementById('ruleOutTerm').innerHTML = (v?.terms || [])
+    .map(t => `<option value="${t.id}">#${t.id} ${escapeHtml(t.name)}</option>`).join('');
+}
+
+function appendCondition(op) {
+  const varID = document.getElementById('ruleCondVar').value;
+  const termID = document.getElementById('ruleCondTerm').value;
+  if (!varID || !termID) return showToast('Выберите входную переменную и терм');
+
+  const ta = document.getElementById('ruleExpr');
+  let cur = ta.value.trim();
+  const atom = `${varID} = ${termID}`;
+  if (!cur) {
+    ta.value = `ЕСЛИ ${atom}`;
+  } else if (op) {
+    ta.value = `${cur} ${op} ${atom}`;
+  } else {
+    ta.value = `${cur} & ${atom}`;
   }
 }
 
-async function deleteRule() {
-  const id = document.getElementById('rulesList').value;
-  if (!id) return;
-  await api('/api/rules/' + id, 'DELETE');
-  await refresh();
+function insertThenPart() {
+  const outVarID = document.getElementById('ruleOutVar').value;
+  const outTermID = document.getElementById('ruleOutTerm').value;
+  if (!outVarID || !outTermID) return showToast('Выберите выходную переменную и терм');
+
+  const ta = document.getElementById('ruleExpr');
+  let cur = ta.value.trim();
+  if (!cur.toUpperCase().startsWith('ЕСЛИ ')) cur = 'ЕСЛИ ' + cur;
+  const idx = cur.toUpperCase().indexOf(' ТО ');
+  if (idx !== -1) cur = cur.slice(0, idx);
+  ta.value = `${cur} ТО ${outVarID} = ${outTermID}`;
 }
 
-async function runInference() {
-  const facts = [];
-  document.querySelectorAll('.fact-select').forEach(sel => {
-    if (sel.value) facts.push({ variable_id: Number(sel.dataset.var), value_id: Number(sel.value) });
-  });
-  const res = await api('/api/evaluate', 'POST', { facts });
-  const out = document.getElementById('inferenceOutput');
-  let html = `<div class="result-box"><strong>${res.conclusion}</strong><ul>`;
-  (res.triggered_rules || []).forEach(r => {
-    html += `<li><b>${r.human_rule}</b><br><small>${r.explanation}</small></li>`;
-  });
-  html += `</ul></div>`;
-  out.innerHTML = html;
+async function createRule() {
+  try {
+    await api('/api/rules', 'POST', { raw_expression: document.getElementById('ruleExpr').value });
+    document.getElementById('ruleExpr').value = '';
+    showToast('Правило сохранено');
+    await loadState();
+  } catch (e) { showToast(e.message); }
 }
 
-refresh();
+async function deleteRule(id) {
+  try {
+    await api(`/api/rules/${id}`, 'DELETE');
+    showToast('Правило удалено');
+    await loadState();
+  } catch (e) { showToast(e.message); }
+}
+
+function renderSolveTab() {
+  const inputVars = state.variables.filter(v => !v.is_output);
+  const outputVars = state.variables.filter(v => v.is_output);
+
+  const prevInputs = {};
+  document.querySelectorAll('[data-input-var]').forEach(el => {
+    prevInputs[el.dataset.inputVar] = el.value;
+  });
+
+  document.getElementById('solveInputsContainer').innerHTML = inputVars.length
+    ? inputVars.map(v => {
+      const mid = ((v.range_start + v.range_end) / 2).toFixed(1);
+      const val = prevInputs[v.id] ?? mid;
+      return `
+        <div>
+          <label>${escapeHtml(v.name)} (${v.range_start}..${v.range_end})</label>
+          <input type="number" step="any" data-input-var="${v.id}" value="${val}" />
+        </div>`;
+    }).join('')
+    : '<div style="color:var(--muted);margin-bottom:10px;">Добавьте входные переменные на 1-й вкладке.</div>';
+
+  const outSel = document.getElementById('solveOutVar');
+  const prevOut = outSel.value;
+  outSel.innerHTML = outputVars.map(v => `<option value="${v.id}">#${v.id} ${escapeHtml(v.name)}</option>`).join('');
+  if (prevOut) outSel.value = prevOut;
+}
+
+async function runEvaluation() {
+  try {
+    const inputs = {};
+    document.querySelectorAll('[data-input-var]').forEach(el => {
+      inputs[Number(el.dataset.inputVar)] = Number(el.value);
+    });
+    const outVarID = Number(document.getElementById('solveOutVar').value);
+    const res = await api('/api/evaluate', 'POST', { inputs, out_var_id: outVarID });
+
+    document.getElementById('solveSummary').innerHTML = `
+      <div style="color:var(--muted);font-size:12px;">Итоговое значение (${escapeHtml(res.out_var_name)})</div>
+      <div class="big-num">${res.crisp_output}</div>
+      <div style="margin-top:6px;font-size:13px;">
+        Ведущий терм: <strong>${escapeHtml(res.dominant_term || '—')}</strong> (μ = ${res.dominant_degree})
+      </div>
+    `;
+
+    const outVar = state.variables.find(v => v.id === outVarID);
+    const startX = outVar ? outVar.range_start : 0;
+    const endX = outVar ? outVar.range_end : 100;
+    const curveMap = Object.fromEntries((res.output_curve || []).map(p => [p.x, p.y]));
+    const keys = Object.keys(curveMap).map(Number).sort((a, b) => a - b);
+
+    drawMultiCurve('outChart', startX, endX, [{
+      label: 'Агрегированный выход',
+      fn: x => {
+        if (!keys.length) return 0;
+        let best = keys[0], bestDiff = Math.abs(x - keys[0]);
+        for (const k of keys) {
+          const d = Math.abs(x - k);
+          if (d < bestDiff) { bestDiff = d; best = k; }
+        }
+        return curveMap[best] ?? 0;
+      }
+    }], res.crisp_output);
+
+    const fuzzHtml = (res.fuzzified_inputs || []).map(f => {
+      const pairs = Object.entries(f.degrees).map(([k, v]) => `${k}: ${v}`).join(', ');
+      return `<div class="trace-line"><strong>Вход ${escapeHtml(f.var_name)} = ${f.input_value}</strong> → ${escapeHtml(pairs || 'нет термов')}</div>`;
+    }).join('');
+
+    const expHtml = (res.explanation_lines || []).map(line =>
+      `<div class="trace-line">• ${escapeHtml(line)}</div>`
+    ).join('');
+
+    document.getElementById('solveExplanation').innerHTML =
+      fuzzHtml + (expHtml || '<div style="color:var(--muted);">Нет данных для объяснения.</div>');
+  } catch (e) { showToast(e.message); }
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+loadState().catch(e => showToast(e.message));
 </script>
 </body>
 </html>
